@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light only">
+<title>Sermon Prep Worksheet</title>
+<link rel="stylesheet" href="css/style.css">
+<style id="pageRule"></style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Sermon Prep Worksheet</h1>
+    <a href="../index.html">← Sermon Planner</a>
+    <span id="status" role="status"></span>
+  </header>
+  <div id="toolbar" hidden>
+    <button id="saveBtn" class="primary">Save as PDF</button>
+    <button id="newBtn">New sermon</button>
+    <button id="resetBtn" class="danger">Reset</button>
+    <nav id="jump" aria-label="Jump to page"></nav>
+  </div>
+  <main>
+    <section id="start">
+      <h2>Open your worksheet PDF</h2>
+      <p>Choose your own downloaded copy of the fillable sermon prep PDF. It stays on this device and is never uploaded.</p>
+      <label class="filebtn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf"></label>
+      <p id="error" role="alert"></p>
+    </section>
+    <form id="form" autocomplete="off" hidden></form>
+  </main>
+</div>
+<div id="chooser" hidden role="dialog" aria-modal="true" aria-label="Choose a PDF style">
+  <div class="sheet">
+    <div class="sheethead"><h2>Choose a PDF style</h2><button id="closeChooser">Close</button></div>
+    <p>Each preview shows one page with your answers. Choose a style, then pick “Save as PDF” in the print window. Turn off the browser’s own headers and footers if it offers that.</p>
+    <div id="styles"></div>
+  </div>
+</div>
+<div id="print"></div>
+<script src="vendor/pdf.min.js"></script>
+<script src="vendor/pdf.worker.min.js"></script>
+<script src="js/model.js"></script>
+<script src="js/app.js"></script>
+<script src="js/export.js"></script>
+</body>
+</html>
