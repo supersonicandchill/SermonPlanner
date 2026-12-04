@@ -8,7 +8,8 @@ const STYLES = [
 const CREAM = '#F5F4EF';
 
 function answerText(f) {
-  const v = (state.answers[f.key] || '').replace(/\s+$/, '');
+  let v = (state.answers[f.key] || '').replace(/\s+$/, '');
+  if (f.kind === 'choice') v = (f.options.find(o => o.exportValue === v) || { displayValue: v }).displayValue;
   if (f.kind === 'date' && /^\d{4}-\d\d-\d\d$/.test(v)) {
     const [y, m, d] = v.split('-').map(Number);
     return new Date(y, m - 1, d).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
@@ -21,7 +22,6 @@ function textDocument(style, only) {
   const root = el('div', 'doc s' + style);
   for (const p of state.pages) {
     if (only && p.n !== only) continue;
-    if (style === 4 && !p.fields.length) continue; // no cover page in the typed version
     let pending = [];
     const emit = node => {
       if (!pending.length) { root.append(node); return; }
@@ -31,6 +31,8 @@ function textDocument(style, only) {
       if (b.type === 'text') {
         if (b.size >= 20 || /^STEP [A-Z]+$/.test(b.text)) pending.push(el('p', b.size >= 20 ? 'h' : 'copy', b.text));
         else emit(el('p', 'copy', b.text));
+      } else if (b.kind === 'radio') {
+        emit(el('p', 'chk', (state.answers[b.key] === b.value ? '(x) ' : '( ) ') + b.label));
       } else if (b.kind === 'check') {
         const v = state.answers[b.key];
         const row = el('p', 'chk'); row.append((v === 'keep' ? '[x] ' : '[ ] '), el(v === 'cut' ? 's' : 'span', '', b.label));
@@ -78,11 +80,15 @@ async function pageDocument(style, only) {
   try {
     for (const p of state.pages) {
       if (only && p.n !== only) continue;
-      const sheet = el('div', 'sheetpage');
+      // Any page size is scaled to fit a letter sheet.
+      const frame = el('div', 'sheetpage'), sheet = el('div', 'sheetinner');
+      const fit = Math.min(612 / p.width, 792 / p.height);
+      Object.assign(sheet.style, { width: p.width + 'pt', height: p.height + 'pt', transform: `scale(${fit})` });
+      frame.append(sheet);
       const canvas = await renderPage(p, only ? 1.2 : 2.5, style === 3 ? CREAM : null);
       const ctx = canvas.getContext('2d'), k = canvas.width / p.width;
       const img = el('img'); img.alt = ''; img.src = canvas.toDataURL('image/png');
-      await img.decode(); sheet.append(img); root.append(sheet);
+      await img.decode(); sheet.append(img); root.append(frame);
       for (const f of p.fields) {
         const px = ctx.getImageData(Math.round((f.x + f.w / 2) * k), Math.round((f.top + f.h / 2) * k), 1, 1).data;
         const dark = px[0] * .3 + px[1] * .6 + px[2] * .1 < 110;
@@ -90,6 +96,13 @@ async function pageDocument(style, only) {
         Object.assign(node.style, { left: f.x + 'pt', top: f.top + 'pt', width: f.w + 'pt', height: f.h + 'pt' });
         if (f.tight) node.style.paddingTop = '4pt';
         sheet.append(node);
+        if (f.kind === 'check' || f.kind === 'radio') { // draw the box if the page itself has none
+          const area = ctx.getImageData(Math.floor(f.x * k) - 1, Math.floor(f.top * k) - 1, Math.ceil(f.w * k) + 2, Math.ceil(f.h * k) + 2).data;
+          let inked = false;
+          for (let i = 0; i < area.length; i += 4) if (area[i] + area[i + 1] + area[i + 2] < 500) { inked = true; break; }
+          if (!inked) node.classList.add('outline', f.kind);
+        }
+        if (f.kind === 'radio') { node.textContent = state.answers[f.key] === f.value ? '●' : ''; node.classList.add('check'); continue; }
         if (f.kind === 'check') {
           const v = state.answers[f.key];
           node.textContent = v === 'keep' ? '✓' : v === 'cut' ? '✕' : '';
@@ -135,8 +148,10 @@ async function printStyle(style) {
   await Promise.all([...target.querySelectorAll('img')].map(i => i.decode()));
   const title = document.title;
   const passage = state.pages.flatMap(p => p.fields).find(f => /passage/i.test(f.name) && f.kind === 'line');
-  const name = passage && answerText(passage).replace(/[^\p{L}\p{N} ._-]+/gu, ' ').trim();
-  if (name) document.title = 'Sermon Prep ' + name; // becomes the suggested file name
+  const when = state.pages.flatMap(p => p.fields).find(f => f.kind === 'date');
+  const name = (current().name || [passage && answerText(passage), when && state.answers[when.key]].filter(Boolean).join(' ') || current().title)
+    .replace(/[^\p{L}\p{N} ._-]+/gu, ' ').trim();
+  if (name) document.title = name; // becomes the suggested file name
   window.addEventListener('afterprint', () => { document.title = title; }, { once: true });
   window.print();
 }

@@ -7,11 +7,12 @@ function unspace(s) {
   return { text: spaced ? s.replace(/ /g, '') : s, spaced };
 }
 
-async function textRuns(page, height) {
+async function textRuns(page, vp) {
   const content = await page.getTextContent();
   const items = content.items.filter(i => i.str.trim()).map(i => {
     const u = unspace(i.str.trim());
-    return { text: u.text, spaced: u.spaced, x: i.transform[4], y: height - i.transform[5],
+    const [x, y] = vp.convertToViewportPoint(i.transform[4], i.transform[5]);
+    return { text: u.text, spaced: u.spaced, x, y,
              w: i.width, size: Math.hypot(i.transform[0], i.transform[1]) };
   }).sort((a, b) => a.y - b.y || a.x - b.x);
   const rows = [];
@@ -39,36 +40,60 @@ function paragraphs(rows) {
   return out;
 }
 
+// A line near the top that recurs on other pages (page numbers aside) is a running header.
+function dropRunningHeaders(all) {
+  const sig = r => Math.round(r.x / 4) + ':' + Math.round(r.y / 4) + ':' + r.text.replace(/\d+/g, '');
+  const count = {};
+  all.forEach(rows => new Set(rows.filter(r => r.y < 70).map(sig)).forEach(k => count[k] = (count[k] || 0) + 1));
+  return all.map(rows => rows.filter(r => !(r.y < 70 && count[sig(r)] > 1)));
+}
+
 async function readModel(doc) {
-  const pages = [], seen = {};
+  const pages = [], seen = {}, texts = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const page = await doc.getPage(n);
+    texts.push(await textRuns(page, page.getViewport({ scale: 1 })));
+  }
+  const cleaned = dropRunningHeaders(texts);
   for (let n = 1; n <= doc.numPages; n++) {
     const page = await doc.getPage(n);
     const vp = page.getViewport({ scale: 1 });
-    const annots = (await page.getAnnotations()).filter(a => a.subtype === 'Widget' && (a.fieldType === 'Tx' || a.checkBox));
+    const annots = (await page.getAnnotations()).filter(a => a.subtype === 'Widget' && !a.hidden &&
+      (a.fieldType === 'Tx' || a.fieldType === 'Ch' || a.checkBox || a.radioButton));
+    const crossOut = cleaned[n - 1].some(r => /cross out/i.test(r.text));
     const fields = annots.map(a => {
-      const [x0, y0, x1, y1] = a.rect;
-      let key = a.fieldName || `p${n}_${Math.round(x0)}_${Math.round(y0)}`;
-      seen[key] = (seen[key] || 0) + 1;
-      if (seen[key] > 1) key += '#' + seen[key];
-      return { type: 'field', kind: a.checkBox ? 'check' : /\bdate\b/i.test(a.fieldName) ? 'date' : a.multiLine ? 'area' : 'line',
-               key, name: a.fieldName || 'Field', page: n, x: x0, top: vp.height - y1, w: x1 - x0, h: y1 - y0,
-               label: [], prompt: [] };
+      const r = vp.convertToViewportRectangle(a.rect);
+      const x = Math.min(r[0], r[2]), top = Math.min(r[1], r[3]), w = Math.abs(r[2] - r[0]), h = Math.abs(r[3] - r[1]);
+      let key = a.fieldName || `p${n}_${Math.round(x)}_${Math.round(top)}`;
+      if (!a.radioButton) { // radio buttons share one name on purpose
+        seen[key] = (seen[key] || 0) + 1;
+        if (seen[key] > 1) key += '#' + seen[key];
+      }
+      const kind = a.checkBox ? 'check' : a.radioButton ? 'radio' : a.fieldType === 'Ch' ? 'choice'
+        : /\bdate\b/i.test(a.fieldName) ? 'date' : a.multiLine ? 'area' : 'line';
+      let initial = typeof a.fieldValue === 'string' ? a.fieldValue : Array.isArray(a.fieldValue) ? a.fieldValue[0] || '' : '';
+      if (kind === 'check') initial = initial && initial !== 'Off' ? 'keep' : '';
+      if (kind === 'radio') initial = initial === a.buttonValue ? initial : '';
+      if (kind === 'date' && !/^\d{4}-\d\d-\d\d$/.test(initial)) initial && (a.asText = true);
+      return { type: 'field', kind: a.asText ? 'line' : kind, key, name: a.fieldName || 'Field', page: n, x, top, w, h, initial,
+               value: a.buttonValue, options: a.options || [], crossOut, label: [], prompt: [] };
     });
+    const toggle = f => f.kind === 'check' || f.kind === 'radio';
     const rest = [];
-    for (const r of await textRuns(page, vp.height)) {
-      if (n > 1 && r.y < 70) continue; // running page header
-      let f = fields.find(f => f.kind === 'check' && r.x > f.x && r.x - (f.x + f.w) < 16 && r.y > f.top - 2 && r.y < f.top + f.h + 4);
-      if (!f) f = fields.find(f => f.kind !== 'check' && r.x < f.x && f.x - r.x < 70 && r.x + r.w < f.x && r.y > f.top && r.y <= f.top + f.h + 3);
-      if (!f && r.size < 13) f = fields.filter(f => f.kind !== 'check' && r.x >= f.x - 4 && r.x < f.x + f.w && f.top - r.y >= -4 && f.top - r.y <= 50)
+    for (const r of cleaned[n - 1]) {
+      let f = fields.find(f => toggle(f) && r.x > f.x && r.x - (f.x + f.w) < 16 && r.y > f.top - 2 && r.y < f.top + f.h + 4);
+      if (!f) f = fields.find(f => !toggle(f) && r.x < f.x && f.x - r.x < 70 && r.x + r.w < f.x && r.y > f.top && r.y <= f.top + f.h + 3);
+      if (!f && r.size < 13) f = fields.filter(f => !toggle(f) && r.x >= f.x - 4 && r.x < f.x + f.w && f.top - r.y >= -4 && f.top - r.y <= 50)
                                      .sort((a, b) => (a.top - r.y) - (b.top - r.y))[0];
       if (!f) { rest.push(r); continue; }
-      if (f.kind !== 'check' && r.y >= f.top - 2 && r.x >= f.x - 4) f.tight = true; // label sits on the field's top edge
-      if (f.kind === 'check' || r.spaced) f.label.push(r.text); else f.prompt.push(r.text);
+      if (!toggle(f) && r.y >= f.top - 2 && r.x >= f.x - 4) f.tight = true; // label sits on the field's top edge
+      if (toggle(f) || r.spaced) f.label.push(r.text); else f.prompt.push(r.text);
     }
     for (const f of fields) {
-      f.label = f.label.join(' ') || f.name;
+      f.label = f.label.join(' ') || (f.kind === 'radio' ? f.name + ': ' + f.value : f.name);
       f.prompt = f.prompt.join(' ');
-      f.y = f.kind === 'check' ? f.top + 8 : f.top;
+      if (f.prompt.toLowerCase() === f.label.toLowerCase()) f.prompt = '';
+      f.y = toggle(f) ? f.top + 8 : f.top;
     }
     const blocks = [...paragraphs(rest), ...fields].sort((a, b) => (Math.abs(a.y - b.y) < 12 ? a.x - b.x : a.y - b.y));
     // Checklists read down the left column, then the right.

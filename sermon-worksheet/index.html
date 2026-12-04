@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light only">
 <title>Sermon Prep Worksheet</title>
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=2">
 <style id="pageRule"></style>
 </head>
 <body>
@@ -16,15 +16,20 @@
     <span id="status" role="status"></span>
   </header>
   <div id="toolbar" hidden>
+    <label id="picker">Saved <select id="docs"></select></label>
     <button id="saveBtn" class="primary">Save as PDF</button>
-    <button id="newBtn">New sermon</button>
-    <button id="resetBtn" class="danger">Reset</button>
+    <button id="newBtn">New blank copy</button>
+    <label class="filebtn">Add PDF<input type="file" id="more" accept="application/pdf,.pdf"></label>
+    <button id="renameBtn">Rename</button>
+    <button id="originalBtn">Download original</button>
+    <button id="deleteBtn" class="danger">Delete</button>
+    <button id="resetBtn" class="danger">Reset all</button>
     <nav id="jump" aria-label="Jump to page"></nav>
   </div>
   <main>
     <section id="start">
-      <h2>Open your worksheet PDF</h2>
-      <p>Choose your own downloaded copy of the fillable sermon prep PDF. It stays on this device and is never uploaded.</p>
+      <h2>Add a PDF</h2>
+      <p>Choose your sermon prep PDF, or any other PDF you want to keep. It stays on this device and is never uploaded.</p>
       <label class="filebtn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf"></label>
       <p id="error" role="alert"></p>
     </section>
@@ -41,8 +46,8 @@
 <div id="print"></div>
 <script src="vendor/pdf.min.js"></script>
 <script src="vendor/pdf.worker.min.js"></script>
-<script src="js/model.js"></script>
-<script src="js/app.js"></script>
-<script src="js/export.js"></script>
+<script src="js/model.js?v=2"></script>
+<script src="js/app.js?v=2"></script>
+<script src="js/export.js?v=2"></script>
 </body>
 </html>

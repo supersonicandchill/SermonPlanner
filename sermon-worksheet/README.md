@@ -3,18 +3,14 @@
 A fill-in app for a fillable sermon prep PDF. You open **your own copy** of the PDF; the app reads its fields and prompts in your browser. The PDF is not included in this repository and is never uploaded.
 
 ## Use it
-1. Open the app and tap **Choose PDF**.
-2. Type. Answers save automatically in this browser.
-3. **Save as PDF** shows four styles with previews:
-   1. Printer friendly
-   2. Pretty printed (original pages)
-   3. Visual / screen (cream)
-   4. Plain text (12 pt Times New Roman)
-4. Pick **Save as PDF** in the print window.
+1. Open the app and tap **Choose PDF**. Later, **Add PDF** adds more.
+2. Type in fillable PDFs; answers save automatically. PDFs without fields can be read and downloaded, not typed on.
+3. **Saved** switches between everything you have kept. **New blank copy** starts another of the same PDF without touching the first.
+4. **Save as PDF** shows four styles with previews: printer friendly, pretty printed, visual/screen (cream), and plain text (12 pt Times New Roman).
 
-- **Clear** empties one answer. Checklist items cycle: kept, crossed out, unmarked.
-- **New sermon** deletes the answers and keeps the PDF.
-- **Reset** deletes the answers and the stored PDF. Both ask first.
+- **Rename**, **Download original** and **Delete** act on the item showing. **Delete** and **Reset all** ask first.
+- Checkboxes on pages that say to cross items out cycle: kept, crossed out, unmarked.
+- Not supported: signatures, XFA forms, password-protected PDFs.
 
 Part of Sermon Planner. It has its own storage and does not read or change the planner's data.
 
